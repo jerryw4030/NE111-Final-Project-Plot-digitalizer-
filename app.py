@@ -31,6 +31,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 
 import matplotlib
 matplotlib.use("Agg")
@@ -138,6 +139,7 @@ MODES = [
 ]
 SCALES = ["Linear", "Logarithmic"]
 IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"]
+SYNCED_AXIS_KEYS = ("xlabel", "ylabel", "xscale", "yscale", "x0", "y0", "x1", "y1")
 
 
 # --------------------------------------------------------------------------- #
@@ -350,6 +352,44 @@ def make_demo_plot(preset: str) -> tuple[np.ndarray, dict]:
 # --------------------------------------------------------------------------- #
 # Calibration & Coordinate Transform Mathematics
 # --------------------------------------------------------------------------- #
+_SUPERSCRIPT_MAP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+
+
+def parse_axis_number(raw: str) -> float:
+    """Parse numeric axis values including standard floats, 1e-3, 10^-3, 2.5*10^4, 10⁻³, and 10,000."""
+    s = str(raw).strip()
+    if not s:
+        raise ValueError("Empty axis value")
+    s = s.replace("−", "-").replace("–", "-").replace(",", "")
+    if any(ch in "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺" for ch in s):
+        m_sup = re.fullmatch(r"([+-]?(?:\d+\.?\d*|\.\d+)?\s*(?:[x×\*]\s*)?10)([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)", s)
+        if m_sup:
+            s = f"{m_sup.group(1)}^{m_sup.group(2).translate(_SUPERSCRIPT_MAP)}"
+        else:
+            s = s.translate(_SUPERSCRIPT_MAP)
+    try:
+        return float(s)
+    except ValueError:
+        pass
+
+    m = re.fullmatch(
+        r"([+-]?(?:\d+\.?\d*|\.\d+))?\s*(?:[x×\*]\s*)?10\s*(?:\^|\*\*)\s*\(?\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)?",
+        s,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        coeff_str, exp_str = m.group(1), m.group(2)
+        if coeff_str in (None, "", "+"):
+            coeff = 1.0
+        elif coeff_str == "-":
+            coeff = -1.0
+        else:
+            coeff = float(coeff_str)
+        return coeff * (10.0 ** float(exp_str))
+
+    raise ValueError(f"Invalid number: {raw!r}")
+
+
 def _to_axis_space(val: float, is_log: bool) -> float:
     return math.log10(val) if is_log else val
 
@@ -382,12 +422,12 @@ def build_calibration(
         return None, f"Click the remaining calibration point(s): {', '.join(missing)}."
 
     try:
-        x0 = float(str(vals["x0"]).strip())
-        y0 = float(str(vals["y0"]).strip())
-        x1 = float(str(vals["x1"]).strip())
-        y1 = float(str(vals["y1"]).strip())
+        x0 = parse_axis_number(vals["x0"])
+        y0 = parse_axis_number(vals["y0"])
+        x1 = parse_axis_number(vals["x1"])
+        y1 = parse_axis_number(vals["y1"])
     except (ValueError, TypeError):
-        return None, "Calibration axis values must be valid numbers (e.g. 0, 100, 0.01, or 1e-3)."
+        return None, "Calibration axis values must be valid numbers (e.g. 0, 100, 0.01, 1e-3, or 10^-3)."
 
     if not all(math.isfinite(v) for v in (x0, y0, x1, y1)):
         return None, "Calibration axis values must be finite numbers."
@@ -714,6 +754,8 @@ def init_state() -> None:
     ss.setdefault("snap_ink", False)
     ss.setdefault("snap_radius", 8)
     ss.setdefault("csv_filename", "digitized_data.csv")
+    for k in SYNCED_AXIS_KEYS:
+        ss.setdefault(f"in_{k}", ss[k])
 
     if "datasets" not in ss or not ss.datasets:
         reset_workspace_for_new_image()
@@ -825,14 +867,26 @@ def cb_nudge(dx: float, dy: float) -> None:
             touch_dataset(ds)
 
 
+def cb_sync_to_inline(key: str) -> None:
+    st.session_state[f"in_{key}"] = st.session_state[key]
+
+
+def cb_sync_from_inline(key: str) -> None:
+    st.session_state[key] = st.session_state[f"in_{key}"]
+
+
 def cb_fix_log_x() -> None:
     st.session_state.x0 = "1"
     st.session_state.x1 = "100"
+    st.session_state.in_x0 = "1"
+    st.session_state.in_x1 = "100"
 
 
 def cb_fix_log_y() -> None:
     st.session_state.y0 = "1"
     st.session_state.y1 = "1000"
+    st.session_state.in_y0 = "1"
+    st.session_state.in_y1 = "1000"
 
 
 def load_demo_into_state(preset: str) -> None:
@@ -887,6 +941,7 @@ def render_canvas(
     marker_size: int,
     show_numbers: bool,
     connect_lines: bool,
+    cal_tags: dict[str, str] | None = None,
 ) -> Image.Image:
     """Crop `box` from the image, resize cleanly to CANVAS_WIDTH, and draw crisp overlays."""
     left, top, bw, bh = box
@@ -920,9 +975,14 @@ def render_canvas(
         draw.line([(cx - r, cy), (cx + r, cy)], fill="#111827", width=2)
         draw.line([(cx, cy - r), (cx, cy + r)], fill="#111827", width=2)
         draw.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill="#ffffff", outline="#111827", width=2)
+        tag = cal_tags.get(k, k) if cal_tags else k
+        bbox = draw.textbbox((0, 0), tag, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        tx = cx - tw - 9 if cx + tw + 14 > CANVAS_WIDTH else cx + 9
+        ty = cy + 8 if cy - r - th - 6 < 4 else cy - r - th - 4
         draw.text(
-            (cx + 9, cy - r - 6),
-            k,
+            (tx, ty),
+            tag,
             fill="#111827",
             font=font,
             stroke_width=3,
@@ -1331,6 +1391,8 @@ def main() -> None:
     if ss.pending_updates:
         for k, v in ss.pending_updates.items():
             ss[k] = v
+            if k in SYNCED_AXIS_KEYS:
+                ss[f"in_{k}"] = v
         ss.pending_updates = {}
 
     # Track last non-zoom mode so Click-to-Zoom returns seamlessly
@@ -1362,27 +1424,27 @@ def main() -> None:
 
     sb.subheader("2 · Axes & Calibration Values")
     ac1, ac2 = sb.columns(2)
-    xlabel = ac1.text_input("X-axis label", key="xlabel", placeholder="e.g. Time (s)")
-    ylabel = ac2.text_input("Y-axis label", key="ylabel", placeholder="e.g. Voltage (V)")
+    xlabel = ac1.text_input("X-axis label", key="xlabel", on_change=cb_sync_to_inline, args=("xlabel",), placeholder="e.g. Time (s)")
+    ylabel = ac2.text_input("Y-axis label", key="ylabel", on_change=cb_sync_to_inline, args=("ylabel",), placeholder="e.g. Voltage (V)")
 
     sc1, sc2 = sb.columns(2)
-    xlog = sc1.selectbox("X scale", SCALES, key="xscale") == SCALES[1]
-    ylog = sc2.selectbox("Y scale", SCALES, key="yscale") == SCALES[1]
+    xlog = sc1.selectbox("X scale", SCALES, key="xscale", on_change=cb_sync_to_inline, args=("xscale",)) == SCALES[1]
+    ylog = sc2.selectbox("Y scale", SCALES, key="yscale", on_change=cb_sync_to_inline, args=("yscale",)) == SCALES[1]
 
-    sb.caption("True axis values at the 3 calibration points:")
+    sb.caption("True axis values at the 3 calibration points (supports `1e-3` or `10^-3`):")
     vc1, vc2 = sb.columns(2)
-    vc1.text_input("x at Origin (O)", key="x0")
-    vc2.text_input("y at Origin (O)", key="y0")
-    vc1.text_input("x at X-axis pt (X)", key="x1")
-    vc2.text_input("y at Y-axis pt (Y)", key="y1")
+    vc1.text_input("x at Origin (O)", key="x0", on_change=cb_sync_to_inline, args=("x0",))
+    vc2.text_input("y at Origin (O)", key="y0", on_change=cb_sync_to_inline, args=("y0",))
+    vc1.text_input("x at X-axis pt (X)", key="x1", on_change=cb_sync_to_inline, args=("x1",))
+    vc2.text_input("y at Y-axis pt (Y)", key="y1", on_change=cb_sync_to_inline, args=("y1",))
 
     # Helpful inline guard when switching to Logarithmic while origin value is <= 0
     try:
-        bad_xlog = xlog and (float(ss.x0) <= 0 or float(ss.x1) <= 0)
+        bad_xlog = xlog and (parse_axis_number(ss.x0) <= 0 or parse_axis_number(ss.x1) <= 0)
     except ValueError:
         bad_xlog = False
     try:
-        bad_ylog = ylog and (float(ss.y0) <= 0 or float(ss.y1) <= 0)
+        bad_ylog = ylog and (parse_axis_number(ss.y0) <= 0 or parse_axis_number(ss.y1) <= 0)
     except ValueError:
         bad_ylog = False
 
@@ -1506,7 +1568,7 @@ def main() -> None:
             else:
                 st.info(
                     f"**Calibrate Mode:** Click **{ss.cal_step}** on the graph below, "
-                    "and verify its axis values in **2 · Axes & Calibration Values** in the sidebar."
+                    "and set your axis labels, scales, and reference values right below."
                 )
         elif mode == MODES[1]:
             if cal is None:
@@ -1514,13 +1576,40 @@ def main() -> None:
             else:
                 x_tag = "log" if xlog else "linear"
                 y_tag = "log" if ylog else "linear"
+                last_txt = ""
+                if ds["pix"]:
+                    lx, ly = pixel_to_data(cal, ds["pix"][-1])
+                    last_txt = f" · Last: `({lx:.5g}, {ly:.5g})`"
                 st.info(
-                    f"**Digitizing into `{ds['name']}`** ({len(ds['pix'])} pts) · "
+                    f"**Digitizing into `{ds['name']}`** ({len(ds['pix'])} pts){last_txt} · "
                     f"X: `{ss.x0}` → `{ss.x1}` ({x_tag}), Y: `{ss.y0}` → `{ss.y1}` ({y_tag}) · "
                     f"Tilt `{cal['tilt']:+.2f}°`"
                 )
         else:
             st.info("**Click to Zoom:** Click any spot on the graph to zoom in centred on that location, then continue calibrating or digitizing.")
+
+        # Inline Axis & Calibration Controls (auto-expanded during calibration, neat 1-line bar while digitizing)
+        with st.expander(
+            "⚙️ Axis Labels, Scales & Calibration Values",
+            expanded=(mode == MODES[0] or cal is None),
+        ):
+            ic1, ic2, ic3, ic4 = st.columns(4)
+            ic1.text_input("X-axis label", key="in_xlabel", on_change=cb_sync_from_inline, args=("xlabel",))
+            ic2.text_input("Y-axis label", key="in_ylabel", on_change=cb_sync_from_inline, args=("ylabel",))
+            ic3.selectbox("X scale", SCALES, key="in_xscale", on_change=cb_sync_from_inline, args=("xscale",))
+            ic4.selectbox("Y scale", SCALES, key="in_yscale", on_change=cb_sync_from_inline, args=("yscale",))
+
+            iv1, iv2, iv3, iv4 = st.columns(4)
+            iv1.text_input("x at Origin (O)", key="in_x0", on_change=cb_sync_from_inline, args=("x0",), help="e.g. 0, 0.01, 1e-3, or 10^-3")
+            iv2.text_input("y at Origin (O)", key="in_y0", on_change=cb_sync_from_inline, args=("y0",), help="e.g. 0, 1, 1e-3, or 10^-3")
+            iv3.text_input("x at X-axis pt (X)", key="in_x1", on_change=cb_sync_from_inline, args=("x1",), help="e.g. 10, 100, or 10^4")
+            iv4.text_input("y at Y-axis pt (Y)", key="in_y1", on_change=cb_sync_from_inline, args=("y1",), help="e.g. 10, 1000, or 10^4")
+            if bad_xlog or bad_ylog:
+                fb1, fb2 = st.columns(2)
+                if bad_xlog:
+                    fb1.button("Set Log X defaults (1 → 100)", on_click=cb_fix_log_x, width="stretch", key="in_fix_x")
+                if bad_ylog:
+                    fb2.button("Set Log Y defaults (1 → 1000)", on_click=cb_fix_log_y, width="stretch", key="in_fix_y")
 
         # Quick Action Toolbar (full-width labels without truncation)
         tb = st.columns([1.0, 1.0, 1.35, 1.1])
@@ -1547,6 +1636,11 @@ def main() -> None:
         # Render zoomed canvas & capture clicks
         shown_img = enhance_scan(img, opt_grey, opt_sigma, opt_stretch) if (opt_grey or opt_sigma > 0 or opt_stretch) else img
         box = compute_view_box(img_w, img_h, zoom, pan_x, pan_y)
+        cal_tags = {
+            "O": f"O ({ss.x0.strip()}, {ss.y0.strip()})",
+            "X": f"X ({ss.x1.strip()})",
+            "Y": f"Y ({ss.y1.strip()})",
+        }
         canvas_img = render_canvas(
             shown_img,
             box,
@@ -1556,6 +1650,7 @@ def main() -> None:
             marker_size,
             show_numbers,
             connect_lines,
+            cal_tags=cal_tags,
         )
 
         cursor_style = "zoom-in" if mode == MODES[2] else "crosshair"
@@ -1633,12 +1728,17 @@ def main() -> None:
                     st.rerun()
 
         st.subheader("Datasets & Live Coordinates")
+        ds_ids = [d["id"] for d in ss.datasets]
+        active_pos = ds_ids.index(ss.active_id) if ss.active_id in ds_ids else 0
         id_map = {d["id"]: f"{d['name']} ({len(d['pix'])} pts)" for d in ss.datasets}
+        sel_key = f"ds_picker_{ss.combined_ver}"
         st.selectbox(
             "Active dataset (new clicks added here)",
-            options=list(id_map.keys()),
-            key="active_id",
+            options=ds_ids,
+            index=active_pos,
+            key=sel_key,
             format_func=lambda did: id_map[did],
+            on_change=lambda k=sel_key: setattr(st.session_state, "active_id", st.session_state[k]),
         )
         ds = get_active_dataset()
 
