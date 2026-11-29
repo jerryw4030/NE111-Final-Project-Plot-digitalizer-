@@ -55,49 +55,238 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Space+Grotesk:wght@500;700&display=swap');
+
+    /* Engineering graph-paper background */
+    [data-testid="stAppViewContainer"] {
+        background-color: #f7f5ee;
+        background-image:
+            linear-gradient(to right, rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+        background-size: 24px 24px;
+    }
+
+    [data-testid="stHeader"] {
+        background: transparent !important;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #ebe7dc !important;
+        border-right: 3px solid #0f172a !important;
+    }
+
+    h1, h2, h3, .hero-title {
+        font-family: 'Space Grotesk', system-ui, sans-serif !important;
+        letter-spacing: -0.02em;
+    }
+
+    code, .step-title, .hero-badge {
+        font-family: 'IBM Plex Mono', monospace !important;
+    }
+
     .block-container {
-        padding-top: 1.4rem;
+        padding-top: 1.2rem;
         padding-bottom: 2.5rem;
         padding-left: 2rem;
         padding-right: 2rem;
     }
+
+    /* Bold Neo-Brutalist Header Block */
+    .hero-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        background: #0f172a;
+        color: #ffffff;
+        border: 2px solid #0f172a;
+        box-shadow: 5px 5px 0px #f97316;
+        padding: 0.75rem 1.15rem;
+        margin-bottom: 1rem;
+    }
+    .hero-title {
+        font-size: 1.55rem;
+        font-weight: 700;
+        color: #ffffff;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .hero-badge {
+        background: #fde047;
+        color: #0f172a;
+        border: 2px solid #0f172a;
+        padding: 0.2rem 0.6rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    /* Sharp-cornered Colour-Blocked Stepper Cards */
     .step-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.75rem;
-        margin-bottom: 1rem;
+        gap: 0.85rem;
+        margin-bottom: 1.15rem;
     }
     .step-card {
-        border: 1px solid rgba(128, 128, 128, 0.25);
-        border-radius: 10px;
+        border: 2px solid #0f172a;
+        border-radius: 0px;
         padding: 0.65rem 0.9rem;
-        background: rgba(128, 128, 128, 0.04);
+        background: #ffffff;
+        box-shadow: 4px 4px 0px #0f172a;
+        border-left: 7px solid #94a3b8;
     }
     .step-card.active {
-        border-color: #2563eb;
-        background: rgba(37, 99, 235, 0.07);
+        background: #fef9c3;
+        border-left: 7px solid #2563eb;
+        box-shadow: 4px 4px 0px #2563eb;
     }
     .step-card.done {
-        border-color: rgba(22, 163, 74, 0.45);
-        background: rgba(22, 163, 74, 0.06);
+        background: #dcfce7;
+        border-left: 7px solid #16a34a;
+        box-shadow: 4px 4px 0px #0f172a;
     }
     .step-title {
-        font-size: 0.78rem;
+        font-size: 0.74rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
-        opacity: 0.75;
+        letter-spacing: 0.05em;
+        color: #334155;
         margin-bottom: 0.15rem;
     }
     .step-body {
-        font-size: 0.93rem;
-        font-weight: 600;
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: #0f172a;
         line-height: 1.35;
     }
     .step-sub {
         font-size: 0.78rem;
-        opacity: 0.78;
-        margin-top: 0.1rem;
+        color: #334155;
+        margin-top: 0.12rem;
+    }
+
+    /* Sharp corners & bold borders on ALL buttons */
+    div.stButton > button,
+    div.stDownloadButton > button,
+    div[data-testid="stPopover"] > div > button,
+    button[data-testid^="stBaseButton"] {
+        border-radius: 0px !important;
+        border: 2px solid #0f172a !important;
+        font-family: 'Space Grotesk', system-ui, sans-serif !important;
+        font-weight: 700 !important;
+        padding: 0.36rem 0.6rem !important;
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        box-shadow: 3px 3px 0px #0f172a !important;
+        transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.08s ease !important;
+    }
+
+    div.stButton > button:hover:not(:disabled),
+    div.stDownloadButton > button:hover:not(:disabled),
+    div[data-testid="stPopover"] > div > button:hover:not(:disabled),
+    button[data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
+        background-color: #fde047 !important;
+        color: #0f172a !important;
+        transform: translate(-1px, -1px) !important;
+        box-shadow: 4px 4px 0px #0f172a !important;
+    }
+
+    div.stButton > button:active:not(:disabled),
+    div.stDownloadButton > button:active:not(:disabled),
+    div[data-testid="stPopover"] > div > button:active:not(:disabled) {
+        transform: translate(2px, 2px) !important;
+        box-shadow: 1px 1px 0px #0f172a !important;
+    }
+
+    /* Primary action buttons (Load Sample, Download CSV) */
+    button[kind="primary"],
+    button[data-testid="stBaseButton-primary"] {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        border: 2px solid #0f172a !important;
+        box-shadow: 3px 3px 0px #0f172a !important;
+    }
+
+    button[kind="primary"]:hover:not(:disabled),
+    button[data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+        background-color: #f97316 !important;
+        color: #ffffff !important;
+        transform: translate(-1px, -1px) !important;
+        box-shadow: 4px 4px 0px #0f172a !important;
+    }
+
+    div.stButton > button:disabled,
+    div.stDownloadButton > button:disabled,
+    button[data-testid^="stBaseButton"]:disabled {
+        background-color: #e2e8f0 !important;
+        color: #64748b !important;
+        border-color: #94a3b8 !important;
+        box-shadow: none !important;
+        opacity: 0.65 !important;
+    }
+
+    /* Sharp corners & crisp borders on inputs, selectboxes, colour pickers, expanders, uploaders & alerts */
+    div[data-baseweb="input"],
+    div[data-baseweb="select"] > div {
+        border-radius: 0px !important;
+        border: 2px solid #0f172a !important;
+        background-color: #ffffff !important;
+    }
+
+    div[data-baseweb="base-input"],
+    div[data-baseweb="input"] input,
+    [data-testid="stColorPickerBlock"],
+    [data-testid="stColorPicker"] > div > div {
+        border-radius: 0px !important;
+        background-color: #ffffff !important;
+    }
+
+    [data-testid="stColorPickerBlock"] {
+        border: 2px solid #0f172a !important;
+    }
+
+    [data-testid="stFileUploaderDropzone"] {
+        border-radius: 0px !important;
+        border: 2px dashed #0f172a !important;
+        background-color: #fefce8 !important;
+    }
+
+    [data-testid="stExpander"],
+    [data-testid="stExpander"] details {
+        border-radius: 0px !important;
+        border: 2px solid #0f172a !important;
+        background-color: #ffffff !important;
+        box-shadow: 3px 3px 0px #0f172a;
+    }
+
+    [data-testid="stAlert"] {
+        border-radius: 0px !important;
+        border: 2px solid #0f172a !important;
+        box-shadow: 3px 3px 0px #0f172a;
+    }
+
+    /* Crisp drafting frame around the interactive plot canvas & data tables */
+    iframe[title="streamlit_image_coordinates.streamlit_image_coordinates"] {
+        border: 2px solid #0f172a !important;
+        border-radius: 0px !important;
+        box-shadow: 5px 5px 0px #0f172a !important;
+        background: #ffffff;
+    }
+
+    [data-testid="stDataFrame"],
+    [data-testid="stDataEditor"] {
+        border: 2px solid #0f172a !important;
+        border-radius: 0px !important;
+        box-shadow: 3px 3px 0px #0f172a;
+    }
+
+    button[data-baseweb="tab"] {
+        border-radius: 0px !important;
+        font-family: 'Space Grotesk', system-ui, sans-serif !important;
+        font-weight: 700 !important;
     }
 </style>
 """
@@ -1416,11 +1605,11 @@ def main() -> None:
 
     with sb.expander("Load a sample graph", expanded=ss.img is None):
         d1, d2 = st.columns(2)
-        d1.button("Linear (2 curves)", on_click=load_demo_into_state, args=("linear",), width="stretch", key="sb_demo_lin")
-        d2.button("Semi-Log + Tilt", on_click=load_demo_into_state, args=("semilog_rotated",), width="stretch", key="sb_demo_semi")
+        d1.button("Linear", on_click=load_demo_into_state, args=("linear",), width="stretch", key="sb_demo_lin")
+        d2.button("Semi-Log", on_click=load_demo_into_state, args=("semilog_rotated",), width="stretch", key="sb_demo_semi")
         d3, d4 = st.columns(2)
-        d3.button("Log-Log Plot", on_click=load_demo_into_state, args=("loglog",), width="stretch", key="sb_demo_log")
-        d4.button("Greyscale Scan", on_click=load_demo_into_state, args=("greyscale",), width="stretch", key="sb_demo_grey")
+        d3.button("Log-Log", on_click=load_demo_into_state, args=("loglog",), width="stretch", key="sb_demo_log")
+        d4.button("Greyscale", on_click=load_demo_into_state, args=("greyscale",), width="stretch", key="sb_demo_grey")
 
     sb.subheader("2 · Axes & Calibration Values")
     ac1, ac2 = sb.columns(2)
@@ -1509,7 +1698,15 @@ def main() -> None:
         touch_all_datasets()
 
     # ---- Top Title & Stepper ---------------------------------------------- #
-    st.title("📐 Plot Digitizer")
+    st.markdown(
+        """
+        <div class="hero-bar">
+            <div class="hero-title">📐 PLOT DIGITIZER</div>
+            <div class="hero-badge">NE111 · Precision Graph Lab</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     render_workflow_stepper(cal)
 
     # ---- Landing View (Before Image Upload) ------------------------------- #
@@ -1763,7 +1960,7 @@ def main() -> None:
         dc2.button("🗑 Delete Dataset", on_click=cb_delete_dataset, width="stretch")
 
         st.markdown(
-            f"<div style='height:5px;border-radius:3px;background:{ds['color']};margin:6px 0 10px 0;'></div>",
+            f"<div style='height:8px;border:2px solid #0f172a;border-radius:0px;background:{ds['color']};margin:6px 0 10px 0;'></div>",
             unsafe_allow_html=True,
         )
 

@@ -2,4 +2,8 @@
 gatherUsageStats = false
 
 [theme]
+base = "light"
 primaryColor = "#2563eb"
+backgroundColor = "#f7f5ee"
+secondaryBackgroundColor = "#ebe7dc"
+textColor = "#0f172a"
